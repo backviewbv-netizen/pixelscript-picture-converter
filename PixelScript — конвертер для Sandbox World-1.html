@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelScript — конвертер для Sandbox World</title>
+<style>
+  body { background:#0b0b12; color:#e7e7f0; font-family:sans-serif; margin:0; padding:14px; }
+  .wrap { max-width:640px; margin:0 auto; }
+  h1 { font-size:22px; margin:8px 0 2px; }
+  .sub { color:#8a8aa8; font-size:13px; margin-bottom:14px; }
+  section { background:#14141f; border:1px solid #2a2a3d; border-radius:12px; padding:14px; margin-bottom:12px; }
+  label { display:block; margin:10px 0 4px; color:#c9c9e0; }
+  select, input[type=range] { width:100%; }
+  select { background:#22223a; color:#e7e7f0; border:1px solid #3a3a55; border-radius:8px; padding:10px; font-size:15px; }
+  input[type=range] { accent-color:#7b7bff; height:34px; }
+  .drop { display:block; border:2px dashed #4a4a7a; border-radius:12px; padding:26px 12px; text-align:center; color:#9a9ad0; cursor:pointer; }
+  .drop.on { border-color:#8f8fff; color:#cfcfff; }
+  .srcbtns { display:flex; gap:8px; margin-top:10px; }
+  .srcbtns .btn { flex:1; margin-top:0; }
+  .btn.sel { background:#7b7bff; }
+  .presets { display:flex; gap:6px; margin-top:4px; }
+  .presets button { flex:1; background:#22223a; color:#c9c9e0; border:1px solid #3a3a55; border-radius:8px; padding:7px 0; font-size:13px; cursor:pointer; }
+  #preview { display:block; margin:12px auto 0; background:#000; border-radius:10px; image-rendering:pixelated; max-width:100%; }
+  .note { color:#8a8aa8; font-size:12px; margin-top:6px; }
+  .hint { color:#6d6d90; font-size:12px; margin:4px 0 0; }
+  #codebox { background:#0a0a14; border:1px solid #2a2a3d; border-radius:10px; padding:10px; overflow-x:auto; overflow-y:auto; max-height:260px; font:12px/1.45 monospace; white-space:pre; }
+  .btn { display:inline-block; background:#4b4bd8; color:#fff; border:0; border-radius:10px; padding:11px 16px; font-size:15px; cursor:pointer; margin-top:10px; }
+  .btn.gray { background:#33334d; }
+  #counters { color:#9a9ac0; font-size:12px; margin-top:8px; }
+  #warn { color:#ffb347; font-size:12px; margin-top:6px; display:none; }
+  #repBtn { width:100%; }
+  #repBox { display:none; margin-top:10px; }
+  #repBox.open { display:block; }
+  textarea, input[type=text] { width:100%; background:#22223a; color:#e7e7f0; border:1px solid #3a3a55; border-radius:8px; padding:9px; font-size:14px; box-sizing:border-box; }
+  #repSend { display:block; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Конвертер картинки и видео в PixelScript</h1>
+  <div class="sub">Специально для Sandbox World · автор: Backview BV8800</div>
+</header>
+
+<section>
+  <div class="srcbtns">
+    <button class="btn sel" id="srcImg">Фото</button>
+    <button class="btn gray" id="srcVid">Видео</button>
+  </div>
+
+  <label class="drop" id="drop">Выбрать фото или перетащить сюда<br><span class="hint">картинка из галереи</span>
+    <input type="file" id="file" accept="image/*" style="display:none">
+  </label>
+  <div class="note" id="prog"></div>
+
+  <label>Режим (функция Sandbox World)</label>
+  <select id="mode">
+    <option value="sprite24" selected>sprite24 — полный цвет RGB (3 байта на пиксель)</option>
+    <option value="sprite8">sprite8 — оттенки серого (1 байт на пиксель)</option>
+    <option value="sprite1">sprite1 — чёрно-белое (1 бит на пиксель)</option>
+  </select>
+  <div class="note" id="modenote"></div>
+
+  <label id="sizeLbl">Размер спрайта: 64 × 64</label>
+  <input type="range" id="size" min="8" max="2048" step="1" value="64">
+  <div class="presets">
+    <button data-s="128">128</button>
+    <button data-s="256">256</button>
+    <button data-s="512">512</button>
+    <button data-s="1024">1024</button>
+    <button data-s="2048">2K · 2048</button>
+  </div>
+  <div class="hint">максимальная сторона; пропорции сохраняются. Ставь равным размеру экрана дисплея в игре!</div>
+
+  <label>Яркость: <span id="bLbl">0</span></label>
+  <input type="range" id="bright" min="-100" max="100" step="1" value="0">
+
+  <label>Контраст: <span id="cLbl">100%</span></label>
+  <input type="range" id="contr" min="40" max="200" step="5" value="100">
+
+  <label>Резкость: <span id="sLbl">0%</span> <span class="hint">(работает для фото)</span></label>
+  <input type="range" id="sharp" min="0" max="100" step="5" value="0">
+
+  <div id="vidOnly" style="display:none">
+    <label>Кадров: <span id="fLbl">75</span> <span class="hint">(≈ 5 с видео, скорость 15 к/с)</span></label>
+    <input type="range" id="framesR" min="10" max="150" step="5" value="75">
+    <div class="hint">больше кадров — дольше видео, но тяжелее постройка</div>
+  </div>
+
+  <label><input type="checkbox" id="dith" checked> Дизеринг (сглаживание для sprite1)</label>
+
+  <canvas id="preview"></canvas>
+</section>
+
+<section>
+  <b>Скрипт для микроконтроллера (Sandbox World)</b>
+  <div id="codebox"># загрузите фото или видео — код появится здесь</div>
+  <button class="btn" id="copyBtn">Копировать код</button>
+  <div id="counters"></div>
+  <div id="warn"></div>
+</section>
+
+<section>
+  <button class="btn gray" id="repBtn">🐞 Репорт о проблеме</button>
+  <div id="repBox">
+    <label>Что случилось?</label>
+    <textarea id="rWhat" rows="4" placeholder="Опишите проблему своими словами"></textarea>
+    <label>Сколько раз повторяется?</label>
+    <select id="rHow">
+      <option>Один раз</option>
+      <option>Иногда (2–5 раз)</option>
+      <option>Часто</option>
+      <option>Каждый раз, всегда</option>
+    </select>
+    <label>Причина</label>
+    <select id="rWhy"></select>
+    <a id="repSend" class="btn">Отправить репорт</a>
+  </div>
+</section>
+
+<div class="note" style="text-align:center; padding:6px 0 20px">
+  Как использовать: вставьте скрипт в микроконтроллер Sandbox World, соедините его с дисплеем — фото появится на экране блока, а видео будет проигрываться со скоростью 15 кадров/с.
+</div>
+</div>
+
+<script>
+var FPS = 15;
+var EXTRACT_MAX = 160;
+var REASONS = ["Страница не открывается","Фото не загружается","Видео не загружается","Кадры не извлекаются","Превью зависает","Код не копируется","Код не генерируется","Части изображений нету","Код не тот","Код не для Sandbox World","Картинка мыльная","Картинка искажена","Видео не проигрывается","Кнопка не нажимается","Другое"];
+var rWhy = document.getElementById('rWhy');
+REASONS.forEach(function(r){ var o=document.createElement('option'); o.textContent=r; rWhy.appendChild(o); });
+
+var srcImgBtn=document.getElementById('srcImg'), srcVidBtn=document.getElementById('srcVid');
+var fileEl=document.getElementById('file'), drop=document.getElementById('drop'), prog=document.getElementById('prog');
+var modeS=document.getElementById('mode'), sizeR=document.getElementById('size');
+var brightR=document.getElementById('bright'), contrR=document.getElementById('contr'), sharpR=document.getElementById('sharp');
+var dithC=document.getElementById('dith'), framesR=document.getElementById('framesR');
+var bLbl=document.getElementById('bLbl'), cLbl=document.getElementById('cLbl'), sLbl=document.getElementById('sLbl');
+var fLbl=document.getElementById('fLbl'), vidOnly=document.getElementById('vidOnly');
+var sizeLbl=document.getElementById('sizeLbl'), modenote=document.getElementById('modenote');
+var preview=document.getElementById('preview'), pctx=preview.getContext('2d');
+var codebox=document.getElementById('codebox'), counters=document.getElementById('counters'), warnBox=document.getElementById('warn');
+
+var srcType='image';
+var imgSrc=null, imgW0=0, imgH0=0;
+var vidFrames=null, vidW=0, vidH=0;
+var convFrames=[], pdFrames=[];
+var playTimer=null, playIdx=0;
+
+var NOTES = {
+  sprite24: "Полный цвет: каждый пиксель — свои R, G, B (0–255). Никакой палитры — качество как на превью.",
+  sprite8: "Оттенки серого: 256 уровней яркости, 1 байт на пиксель.",
+  sprite1: "Только 2 цвета. Чтобы картинка не была кашей, включите дизеринг — оттенки серого имитируются плотностью точек."
+};
+
+function updLabels(){
+  bLbl.textContent = brightR.value;
+  cLbl.textContent = contrR.value + '%';
+  sLbl.textContent = sharpR.value + '%';
+  modenote.textContent = NOTES[modeS.value];
+  if(srcType === 'video') fLbl.textContent = framesR.value + ' (≈ ' + (framesR.value / FPS).toFixed(1) + ' с видео)';
+}
+
+function setSrc(t){
+  srcType = t;
+  srcImgBtn.className = t === 'image' ? 'btn sel' : 'btn gray';
+  srcVidBtn.className = t === 'video' ? 'btn sel' : 'btn gray';
+  fileEl.accept = t === 'video' ? 'video/*' : 'image/*';
+  drop.firstChild.textContent = t === 'video' ? 'Выбрать видео или перетащить сюда' : 'Выбрать фото или перетащить сюда';
+  drop.querySelector('.hint').textContent = t === 'video' ? 'видео из галереи' : 'картинка из галереи';
+  vidOnly.style.display = t === 'video' ? 'block' : 'none';
+  imgSrc = null; vidFrames = null; convFrames = []; pdFrames = [];
+  stopPlay();
+  preview.width = 0; preview.height = 0;
+  codebox.textContent = '# загрузите ' + (t === 'video' ? 'видео' : 'фото') + ' — код появится здесь';
+  counters.textContent = ''; warnBox.style.display = 'none'; prog.textContent = '';
+  sizeLbl.textContent = 'Размер спрайта: 64 × 64';
+  updLabels();
+}
+
+function srcDims(){
+  if(srcType === 'video') return {w: vidW, h: vidH};
+  return {w: imgW0, h: imgH0};
+}
+
+function targetDims(){
+  var N = +sizeR.value;
+  var s = srcDims();
+  if(!s.w || !s.h) return {w:N, h:N};
+  var m = Math.max(s.w, s.h);
+  var k = N / m;
+  var w = Math.max(8, Math.round(s.w * k));
+  var h = Math.max(8, Math.round(s.h * k));
+  return {w:w, h:h};
+}
+
+var BAYER = [
+  [0,32,8,40,2,34,10,42],
+  [48,16,56,24,50,18,58,26],
+  [12,44,4,36,14,46,6,38],
+  [60,28,52,20,62,30,54,22],
+  [3,35,11,43,1,33,9,41],
+  [51,19,59,27,49,17,57,25],
+  [15,47,7,39,13,45,5,37],
+  [63,31,55,23,61,29,53,21]
+];
+
+function adj(v, C, B){
+  v = (v - 128) * C + 128 + B;
+  return v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
+}
+
+function sharpen(px, W, H, a){
+  var out = new Uint8ClampedArray(px.length);
+  for(var y = 0; y < H; y++){
+    for(var x = 0; x < W; x++){
+      var i = (y * W + x) * 4;
+      for(var ch = 0; ch < 3; ch++){
+        var c0 = px[i + ch], s = 0;
+        s += px[(y > 0 ? ((y-1)*W + x) : y*W + x) * 4 + ch];
+        s += px[(y < H-1 ? ((y+1)*W + x) : y*W + x) * 4 + ch];
+        s += px[(x > 0 ? (y*W + x-1) : y*W + x) * 4 + ch];
+        s += px[(x < W-1 ? (y*W + x+1) : y*W + x) * 4 + ch];
+        out[i + ch] = c0 + (c0 * 4 - s) * a;
+      }
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function convertFrame(px, W, H){
+  var B = +brightR.value, C = +contrR.value / 100;
+  var mode = modeS.value;
+  var arr = [];
+  if(mode === 'sprite24'){
+    for(var i = 0, n = W * H; i < n; i++){
+      arr.push(adj(px[i*4], C, B), adj(px[i*4+1], C, B), adj(px[i*4+2], C, B));
+    }
+  } else if(mode === 'sprite8'){
+    for(var i2 = 0, n2 = W * H; i2 < n2; i2++){
+      var g = 0.299*px[i2*4] + 0.587*px[i2*4+1] + 0.114*px[i2*4+2];
+      arr.push(adj(g, C, B));
+    }
+  } else {
+    var bytesPerRow = Math.ceil(W / 8);
+    var rows = [];
+    for(var y = 0; y < H; y++) rows.push(new Array(bytesPerRow).fill(0));
+    for(var y2 = 0; y2 < H; y2++){
+      for(var x = 0; x < W; x++){
+        var idx = y2 * W + x;
+        var g2 = 0.299*px[idx*4] + 0.587*px[idx*4+1] + 0.114*px[idx*4+2];
+        g2 = adj(g2, C, B);
+        var t;
+        if(dithC.checked){ t = (BAYER[y2 % 8][x % 8] + 0.5) / 64 * 255; }
+        else { t = 128; }
+        if(g2 > t){ rows[y2][x >> 3] |= (0x80 >> (x & 7)); }
+      }
+    }
+    for(var r = 0; r < rows.length; r++){
+      for(var b = 0; b < rows[r].length; b++) arr.push(rows[r][b]);
+    }
+  }
+  return arr;
+}
+
+function buildImageData(arr, W, H){
+  var pd = pctx.createImageData(W, H);
+  var mode = modeS.value;
+  if(mode === 'sprite24'){
+    for(var j = 0; j < W * H; j++){
+      pd.data[j*4] = arr[j*3]; pd.data[j*4+1] = arr[j*3+1]; pd.data[j*4+2] = arr[j*3+2]; pd.data[j*4+3] = 255;
+    }
+  } else if(mode === 'sprite8'){
+    for(var j2 = 0; j2 < W * H; j2++){
+      var v = arr[j2];
+      pd.data[j2*4] = v; pd.data[j2*4+1] = v; pd.data[j2*4+2] = v; pd.data[j2*4+3] = 255;
+    }
+  } else {
+    var bytesPerRow = Math.ceil(W / 8);
+    for(var y = 0; y < H; y++){
+      for(var x = 0; x < W; x++){
+        var byte = arr[y * bytesPerRow + (x >> 3)];
+        var on = (byte >> (7 - (x & 7))) & 1;
+        var v2 = on ? 255 : 0;
+        var k = (y * W + x) * 4;
+        pd.data[k] = v2; pd.data[k+1] = v2; pd.data[k+2] = v2; pd.data[k+3] = 255;
+      }
+    }
+  }
+  return pd;
+}
+
+function setupPreview(W, H){
+  preview.width = W; preview.height = H;
+  preview.style.width = Math.min(560, W * Math.max(1, Math.floor(448 / W))) + 'px';
+}
+
+function stopPlay(){
+  if(playTimer){ clearInterval(playTimer); playTimer = null; }
+}
+
+function drawStatic(){
+  stopPlay();
+  var W = pdFrames[0].width, H = pdFrames[0].height;
+  setupPreview(W, H);
+  pctx.putImageData(pdFrames[0], 0, 0);
+}
+
+function startPlay(){
+  stopPlay();
+  var W = pdFrames[0].width, H = pdFrames[0].height;
+  setupPreview(W, H);
+  playIdx = 0;
+  playTimer = setInterval(function(){
+    pctx.putImageData(pdFrames[playIdx], 0, 0);
+    playIdx = (playIdx + 1) % pdFrames.length;
+  }, Math.round(1000 / FPS));
+}
+
+function genCode(W, H){
+  var mode = modeS.value;
+  var dataBytes = 0;
+  for(var i = 0; i < convFrames.length; i++) dataBytes += convFrames[i].length;
+  var scriptBytes = 0;
+
+  if(srcType === 'image'){
+    var code = '';
+    code += '# Спрайт ' + W + 'x' + H + ' — режим ' + mode + '\n';
+    code += '# Конвертер для Sandbox World — автор: Backview BV8800\n\n';
+    code += 'data img = [' + convFrames[0].join(', ') + ']\n\n';
+    code += 'clear(0, 0, 0)\n';
+    if(mode === 'sprite1') code += 'color(255, 255, 255)\n';
+    code += mode + '(img, floor((width - ' + W + ') / 2), floor((height - ' + H + ') / 2), ' + W + ', ' + H + ')\n';
+    codebox.textContent = code;
+    scriptBytes = new TextEncoder().encode(code).length;
+    showCounters(W, H, 1, dataBytes, scriptBytes);
+    return;
+  }
+
+  var N = convFrames.length;
+  var HOLD = 2;
+  var code2 = '';
+  code2 += '# Видео ' + W + 'x' + H + ' — ' + N + ' кадров, 15 к/с — режим ' + mode + '\n';
+  code2 += '# Конвертер для Sandbox World — автор: Backview BV8800\n\n';
+  code2 += '# Скорость: HOLD — сколько тиков держится один кадр.\n';
+  code2 += '# Ровно 15 кадров/с: если в игре T тиков/с, поставь HOLD = T / 15.\n';
+  code2 += '# При 30 тиках/с — HOLD = 2, при 60 — HOLD = 4, при 20 — HOLD = 1.\n';
+  code2 += '# Если игра ругается на переменную frame — раскомментируй строку ниже:\n';
+  code2 += '# frame = 0\n\n';
+  code2 += 'HOLD = ' + HOLD + '\n\n';
+  for(var f = 0; f < N; f++){
+    code2 += 'data f' + f + ' = [' + convFrames[f].join(', ') + ']\n\n';
+  }
+  code2 += '# — воспроизведение —\n';
+  code2 += 'frame = frame + 1\n';
+  code2 += 'if frame >= ' + (N * HOLD) + ':\n    frame = 0\n';
+  code2 += 'n = floor(frame / HOLD)\n\n';
+  code2 += 'clear(0, 0, 0)\n';
+  if(mode === 'sprite1') code2 += 'color(255, 255, 255)\n';
+  var X = 'floor((width - ' + W + ') / 2)', Y = 'floor((height - ' + H + ') / 2)';
+  for(var f2 = 0; f2 < N; f2++){
+    code2 += 'if n == ' + f2 + ':\n    ' + mode + '(f' + f2 + ', ' + X + ', ' + Y + ', ' + W + ', ' + H + ')\n';
+  }
+  codebox.textContent = code2;
+  scriptBytes = new TextEncoder().encode(code2).length;
+  showCounters(W, H, N, dataBytes, scriptBytes);
+}
+
+function showCounters(W, H, N, dataBytes, scriptBytes){
+  var fuel = W * H + N + 60;
+  var lines = ['Байтов в data: ' + dataBytes + ' (лимит текста скрипта не тратят)'];
+  if(N > 1) lines.unshift('Кадров: ' + N + ' (' + FPS + ' к/с ≈ ' + (N / FPS).toFixed(1) + ' с)');
+  lines.push('Скрипт: ' + scriptBytes + ' байт', 'Топливо за тик: ~' + fuel + ' из 2 000 000');
+  counters.textContent = lines.join(' · ');
+  var warns = [];
+  if(fuel > 2000000) warns.push('Слишком большой размер — топливо за тик превышает лимит! Уменьши размер спрайта.');
+  if(dataBytes > 2000000) warns.push('Осторожно: data весит ~' + (dataBytes / 1000000).toFixed(1) + ' МБ — постройка сохранится тяжёлой.');
+  if(warns.length){
+    warnBox.textContent = warns.join(' ');
+    warnBox.style.display = 'block';
+  } else {
+    warnBox.style.display = 'none';
+  }
+}
+
+function rebuild(){
+  updLabels();
+  if(srcType === 'image' && !imgSrc) return;
+  if(srcType === 'video' && !vidFrames) return;
+  var d = targetDims(), W = d.w, H = d.h;
+  sizeLbl.textContent = 'Размер спрайта: ' + W + ' × ' + H;
+  convFrames = []; pdFrames = [];
+
+  if(srcType === 'image'){
+    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(imgSrc, 0, 0, W, H);
+    var px = ctx.getImageData(0, 0, W, H).data;
+    var sh = +sharpR.value / 200;
+    if(sh > 0) px = sharpen(px, W, H, sh);
+    var arr = convertFrame(px, W, H);
+    convFrames.push(arr);
+    pdFrames.push(buildImageData(arr, W, H));
+    drawStatic();
+    genCode(W, H);
+  } else {
+    for(var i = 0; i < vidFrames.length; i++){
+      var c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
+      var cx2 = c2.getContext('2d');
+      cx2.imageSmoothingEnabled = true; cx2.imageSmoothingQuality = 'high';
+      cx2.drawImage(vidFrames[i], 0, 0, W, H);
+      var px2 = cx2.getImageData(0, 0, W, H).data;
+      var a2 = convertFrame(px2, W, H);
+      convFrames.push(a2);
+      pdFrames.push(buildImageData(a2, W, H));
+    }
+    startPlay();
+    genCode(W, H);
+  }
+}
+
+function loadImageFile(f){
+  var rd = new FileReader();
+  rd.onload = function(ev){
+    var im = new Image();
+    im.onload = function(){
+      imgSrc = im; imgW0 = im.naturalWidth; imgH0 = im.naturalHeight;
+      rebuild();
+    };
+    im.src = ev.target.result;
+  };
+  rd.readAsDataURL(f);
+}
+
+function loadVideoFile(f){
+  prog.textContent = 'Читаю видео…';
+  var url = URL.createObjectURL(f);
+  var v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.src = url;
+  v.onloadedmetadata = function(){
+    var maxFrames = +framesR.value;
+    var dur = v.duration || 0;
+    var n = Math.max(1, Math.min(maxFrames, Math.floor(dur * FPS)));
+    if(dur > maxFrames / FPS) prog.textContent = 'Видео длиннее — возьму первые ' + (n / FPS).toFixed(1) + ' с';
+    var m = Math.max(v.videoWidth, v.videoHeight);
+    var k = Math.min(1, EXTRACT_MAX / m);
+    vidW = Math.max(8, Math.round(v.videoWidth * k));
+    vidH = Math.max(8, Math.round(v.videoHeight * k));
+    vidFrames = [];
+    var c = document.createElement('canvas'); c.width = vidW; c.height = vidH;
+    var cx = c.getContext('2d');
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+    var idx = 0;
+    function grab(){
+      if(idx >= n){
+        prog.textContent = 'Готово: ' + n + ' кадров';
+        rebuild();
+        return;
+      }
+      prog.textContent = 'Извлекаю кадры: ' + (idx + 1) + ' из ' + n + '…';
+      v.onseeked = function(){
+        cx.drawImage(v, 0, 0, vidW, vidH);
+        var fc = document.createElement('canvas'); fc.width = vidW; fc.height = vidH;
+        fc.getContext('2d').putImageData(cx.getImageData(0, 0, vidW, vidH), 0, 0);
+        vidFrames.push(fc);
+        idx++;
+        if(idx < n){
+          v.currentTime = idx / FPS;
+          setTimeout(grab, 0);
+        } else {
+          prog.textContent = 'Готово: ' + n + ' кадров';
+          rebuild();
+        }
+      };
+      v.currentTime = idx / FPS;
+    }
+    grab();
+  };
+  v.onerror = function(){
+    prog.textContent = 'Не удалось прочитать видео — попробуй другой файл (mp4 лучше всего)';
+  };
+}
+
+fileEl.addEventListener('change', function(e){
+  var f = e.target.files[0]; if(!f) return;
+  if(f.type.indexOf('video') === 0 || (srcType === 'video' && f.type.indexOf('image') !== 0)){
+    if(srcType !== 'video') setSrc('video');
+    loadVideoFile(f);
+  } else {
+    if(srcType !== 'image') setSrc('image');
+    loadImageFile(f);
+  }
+});
+
+srcImgBtn.addEventListener('click', function(){ setSrc('image'); });
+srcVidBtn.addEventListener('click', function(){ setSrc('video'); });
+
+drop.addEventListener('dragover', function(e){ e.preventDefault(); drop.classList.add('on'); });
+drop.addEventListener('dragleave', function(){ drop.classList.remove('on'); });
+drop.addEventListener('drop', function(e){
+  e.preventDefault(); drop.classList.remove('on');
+  if(e.dataTransfer.files[0]){ fileEl.files = e.dataTransfer.files; fileEl.dispatchEvent(new Event('change')); }
+});
+
+modeS.addEventListener('change', rebuild);
+dithC.addEventListener('change', rebuild);
+
+var rt = null;
+function sched(){ clearTimeout(rt); rt = setTimeout(rebuild, 180); }
+sizeR.addEventListener('input', sched);
+brightR.addEventListener('input', sched);
+contrR.addEventListener('input', sched);
+sharpR.addEventListener('input', sched);
+framesR.addEventListener('input', function(){
+  updLabels();
+  if(vidFrames) sched();
+});
+
+var presetBtns = document.querySelectorAll('.presets button');
+presetBtns.forEach(function(b){
+  b.addEventListener('click', function(){ sizeR.value = b.dataset.s; sched(); });
+});
+
+var copyBtn = document.getElementById('copyBtn');
+copyBtn.addEventListener('click', function(){
+  var code = codebox.textContent;
+  function ok(){ copyBtn.textContent = 'Скопировано!'; setTimeout(function(){ copyBtn.textContent = 'Копировать код'; }, 1200); }
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = code; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); ok(); } catch(e){}
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(code).then(ok, fallback);
+  } else fallback();
+});
+
+var repBtn = document.getElementById('repBtn'), repBox = document.getElementById('repBox');
+repBtn.addEventListener('click', function(){ repBox.classList.toggle('open'); });
+document.getElementById('repSend').addEventListener('click', function(){
+  var what = document.getElementById('rWhat').value || '(не заполнено)';
+  var how = document.getElementById('rHow').value;
+  var why = rWhy.value;
+  var d = new Date();
+  var body = 'Репорт с сайта pixel_picture.html\n\nЧто случилось:\n' + what +
+    '\n\nСколько раз повторяется:\n' + how + '\n\nПричина:\n' + why +
+    '\n\n---\nОтправлено со страницы: ' + location.href +
+    '\nДата: ' + d.toLocaleDateString('ru-RU') + ', ' + d.toLocaleTimeString('ru-RU') +
+    '\nУстройство: Blackview BV8800';
+  var href = 'mailto:backviewbv@gmail.com?subject=' + encodeURIComponent('Репорт: ' + why) + '&body=' + encodeURIComponent(body);
+  window.location.href = href;
+});
+
+updLabels();
+</script>
+</body>
+</html>
